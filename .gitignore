@@ -1,0 +1,38 @@
+# Go build outputs
+/codex-switch
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+
+# Test and coverage artifacts
+*.cover
+*.coverprofile
+coverage.out
+coverage.txt
+coverage/
+
+# Local workspaces and temporary files
+/.worktrees/
+tmp/
+temp/
+*.tmp
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor and IDE files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Environment files
+.env
+.env.*
+!.env.example

@@ -1,0 +1,12 @@
+{
+  "id": "source-work",
+  "email": "alice@example.com",
+  "account_id": "account-work",
+  "token_generation": 3,
+  "token_updated_at": 1779782400,
+  "tokens": {
+    "access_token": "access-secret",
+    "id_token": "id-secret",
+    "refresh_token": "refresh-secret"
+  }
+}
