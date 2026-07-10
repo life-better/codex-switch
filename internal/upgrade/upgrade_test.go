@@ -23,7 +23,7 @@ func TestRunDownloadsLatestReleaseAssetAndInstallsIt(t *testing.T) {
 	var serverURL string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/repos/sclihuiming/codex-switch/releases/latest":
+		case "/repos/life-better/codex-switch/releases/latest":
 			fmt.Fprintf(w, `{
 				"tag_name": "v1.2.3",
 				"assets": [
@@ -51,7 +51,7 @@ func TestRunDownloadsLatestReleaseAssetAndInstallsIt(t *testing.T) {
 	}
 
 	result, err := Run(Options{
-		APIURL:    server.URL + "/repos/sclihuiming/codex-switch/releases/latest",
+		APIURL:    server.URL + "/repos/life-better/codex-switch/releases/latest",
 		OS:        "darwin",
 		Arch:      "arm64",
 		TargetDir: targetDir,
@@ -79,7 +79,7 @@ func TestRunRejectsChecksumMismatchWithoutOverwritingInstall(t *testing.T) {
 	var serverURL string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/repos/sclihuiming/codex-switch/releases/latest":
+		case "/repos/life-better/codex-switch/releases/latest":
 			fmt.Fprintf(w, `{
 				"tag_name": "v1.2.3",
 				"assets": [
@@ -107,7 +107,7 @@ func TestRunRejectsChecksumMismatchWithoutOverwritingInstall(t *testing.T) {
 	}
 
 	_, err := Run(Options{
-		APIURL:    server.URL + "/repos/sclihuiming/codex-switch/releases/latest",
+		APIURL:    server.URL + "/repos/life-better/codex-switch/releases/latest",
 		OS:        "linux",
 		Arch:      "amd64",
 		TargetDir: targetDir,
@@ -121,6 +121,12 @@ func TestRunRejectsChecksumMismatchWithoutOverwritingInstall(t *testing.T) {
 	}
 	if string(data) != "old" {
 		t.Fatalf("installed binary was overwritten on checksum failure: %q", data)
+	}
+}
+
+func TestDefaultAPIURLTargetsPublicRepository(t *testing.T) {
+	if !strings.Contains(defaultAPIURL, "api.github.com/repos/life-better/codex-switch/releases/latest") {
+		t.Fatalf("defaultAPIURL = %q, want life-better/codex-switch latest release", defaultAPIURL)
 	}
 }
 
