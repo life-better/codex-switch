@@ -4,7 +4,7 @@
 separate accounts to be used concurrently without replacing the default
 `~/.codex/auth.json`.
 
-Detailed Chinese guide: [docs/USAGE.zh-CN.md](docs/USAGE.zh-CN.md)
+Detailed guide: [English](docs/USAGE.md) | [中文](docs/USAGE.zh-CN.md)
 
 ## Build
 
