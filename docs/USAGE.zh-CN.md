@@ -83,6 +83,17 @@ export PATH="$HOME/.local/bin:$PATH"
 ./codex-switch install --to /usr/local/bin --force
 ```
 
+安装后可以直接从 GitHub 最新 release 升级，不需要本地拉代码或手动构建：
+
+```bash
+cs upgrade
+cs upgrade --to /usr/local/bin
+```
+
+发布新版本时，推送 `v0.1.0` 这类版本 tag 后，GitHub Actions 会构建并上传
+各平台压缩包和 `checksums.txt`。`cs upgrade` 会下载匹配当前系统的压缩包，
+校验 checksum 后覆盖安装 `codex-switch` 和 `cs`。
+
 Shell 补全支持自动安装（自动检测当前 shell）：
 
 ```bash
@@ -1074,8 +1085,9 @@ codex-switch login <name> -- --device-auth
 # 安装与补全
 codex-switch install
 codex-switch install --to <dir> [--force]
+codex-switch upgrade [--to <dir>]
 codex-switch completion [--shell zsh|bash]
-# 安装后短命令等价可用，例如：cs run <name>、cs completion
+# 安装后短命令等价可用，例如：cs run <name>、cs upgrade、cs completion
 
 # 诊断
 codex-switch doctor

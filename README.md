@@ -35,6 +35,16 @@ codex-switch run work
 cs run work
 ```
 
+Upgrade an installed command from the latest GitHub release:
+
+```bash
+cs upgrade
+cs upgrade --to /usr/local/bin
+```
+
+Releases are published from version tags such as `v0.1.0`; the release
+workflow uploads platform-specific archives and `checksums.txt`.
+
 Install shell completion (auto-detects your shell, installs permanently):
 
 ```bash

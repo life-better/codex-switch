@@ -1,12 +1,19 @@
 package cli
 
 import (
+	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -204,6 +211,50 @@ func TestInstallCommandForceOverwritesExistingTarget(t *testing.T) {
 	}
 	if string(data) == "old" || len(data) == 0 {
 		t.Fatal("target was not overwritten")
+	}
+}
+
+func TestUpgradeCommandDownloadsReleaseAndInstallsIt(t *testing.T) {
+	root := t.TempDir()
+	stub, _ := stubCodex(t)
+	targetDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(targetDir, "codex-switch"), []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(targetDir, "cs"), []byte("old"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	archive := upgradeArchive(t, "new-binary")
+	sum := sha256.Sum256(archive)
+	assetName := testUpgradeAssetName(t)
+	var serverURL string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/latest":
+			fmt.Fprintf(w, `{"tag_name":"v9.9.9","assets":[{"name":%q,"browser_download_url":"%s/asset"},{"name":"checksums.txt","browser_download_url":"%s/checksums.txt"}]}`, assetName, serverURL, serverURL)
+		case "/asset":
+			_, _ = w.Write(archive)
+		case "/checksums.txt":
+			fmt.Fprintf(w, "%x  %s\n", sum, assetName)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	serverURL = server.URL
+
+	out := execute(t, root, stub, "upgrade", "--api-url", server.URL+"/latest", "--to", targetDir)
+	if !strings.Contains(out, "upgraded codex-switch to") || !strings.Contains(out, "v9.9.9") {
+		t.Fatalf("upgrade output = %q", out)
+	}
+	for _, name := range []string{"codex-switch", "cs"} {
+		data, err := os.ReadFile(filepath.Join(targetDir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != "new-binary" {
+			t.Fatalf("%s = %q, want new-binary", name, data)
+		}
 	}
 }
 
@@ -782,6 +833,43 @@ func write(t *testing.T, path, value string) {
 	if err := os.WriteFile(path, []byte(value), 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func upgradeArchive(t *testing.T, content string) []byte {
+	t.Helper()
+	var buffer bytes.Buffer
+	gzipWriter := gzip.NewWriter(&buffer)
+	tarWriter := tar.NewWriter(gzipWriter)
+	data := []byte(content)
+	for _, name := range []string{"codex-switch", "cs"} {
+		if err := tarWriter.WriteHeader(&tar.Header{Name: name, Mode: 0o755, Size: int64(len(data))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tarWriter.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tarWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gzipWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buffer.Bytes()
+}
+
+func testUpgradeAssetName(t *testing.T) string {
+	t.Helper()
+	var osName string
+	switch runtime.GOOS {
+	case "darwin":
+		osName = "Darwin"
+	case "linux":
+		osName = "Linux"
+	default:
+		t.Fatalf("unsupported test platform %s", runtime.GOOS)
+	}
+	return fmt.Sprintf("codex-switch_%s_%s.tar.gz", osName, runtime.GOARCH)
 }
 
 func cockpitRecord(id string) string {

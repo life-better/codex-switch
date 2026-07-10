@@ -22,6 +22,7 @@ import (
 	"github.com/sclihuiming/codex-switch/internal/localimport"
 	"github.com/sclihuiming/codex-switch/internal/sharedconfig"
 	"github.com/sclihuiming/codex-switch/internal/transfer"
+	"github.com/sclihuiming/codex-switch/internal/upgrade"
 )
 
 type options struct {
@@ -52,7 +53,7 @@ func newCommand(stdin io.Reader, stdout, stderr io.Writer, appController desktop
 	root.SetErr(stderr)
 	root.PersistentFlags().StringVar(&opts.root, "root", opts.root, "tool state directory")
 	root.PersistentFlags().StringVar(&opts.binary, "codex", "codex", "codex executable")
-	root.AddCommand(accountCommand(opts), loginCommand(opts), runCommand(opts), appCommand(opts), doctorCommand(opts), installCommand(opts), configCommand(opts), contextCommand(opts), importCommand(opts), completionCommand(opts))
+	root.AddCommand(accountCommand(opts), loginCommand(opts), runCommand(opts), appCommand(opts), doctorCommand(opts), installCommand(opts), upgradeCommand(opts), configCommand(opts), contextCommand(opts), importCommand(opts), completionCommand(opts))
 	return root
 }
 
@@ -336,6 +337,39 @@ func installCommand(opts *options) *cobra.Command {
 	}
 	command.Flags().StringVar(&targetDir, "to", "", "target install directory")
 	command.Flags().BoolVar(&force, "force", false, "overwrite an existing installed binary")
+	return command
+}
+
+func upgradeCommand(opts *options) *cobra.Command {
+	var targetDir string
+	var apiURL string
+	command := &cobra.Command{
+		Use:   "upgrade",
+		Short: "Upgrade codex-switch from the latest GitHub release",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			if targetDir != "" {
+				var err error
+				targetDir, err = expandUserPath(targetDir)
+				if err != nil {
+					return err
+				}
+			}
+			result, err := upgrade.Run(upgrade.Options{APIURL: apiURL, TargetDir: targetDir, PathEnv: os.Getenv("PATH")})
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(opts.stdout, "upgraded codex-switch to %s (%s)\n", result.TargetPath, result.Version)
+			fmt.Fprintf(opts.stdout, "upgraded cs to %s\n", result.AliasPath)
+			if result.PathAdvice != "" {
+				fmt.Fprintf(opts.stdout, "add to PATH: %s\n", result.PathAdvice)
+			}
+			return nil
+		},
+	}
+	command.Flags().StringVar(&targetDir, "to", "", "target install directory")
+	command.Flags().StringVar(&apiURL, "api-url", "", "GitHub latest release API URL")
+	_ = command.Flags().MarkHidden("api-url")
 	return command
 }
 
