@@ -694,7 +694,7 @@ func executeWithController(t *testing.T, root, binary, input string, controller 
 	t.Helper()
 	var out bytes.Buffer
 	var stderr bytes.Buffer
-	command := newCommand(strings.NewReader(input), &out, &stderr, controller)
+	command := newCommand(strings.NewReader(input), &out, &stderr, controller, []string{filepath.Join(t.TempDir(), "Missing.app")})
 	base := []string{"--root", root}
 	if binary != "" {
 		base = append(base, "--codex", binary)

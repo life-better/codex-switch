@@ -2,6 +2,7 @@ package codex
 
 import (
 	"context"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -43,6 +44,7 @@ func TestRunPreservesArgumentsAfterMandatoryConfig(t *testing.T) {
 
 func TestAppUsesAccountHomeAndWorkspace(t *testing.T) {
 	launcher, output := stubLauncher(t)
+	launcher.AppPaths = []string{filepath.Join(t.TempDir(), "Missing.app")}
 
 	if err := launcher.App(context.Background(), "/private/home", "/private/project"); err != nil {
 		t.Fatalf("App() error = %v", err)
@@ -55,6 +57,37 @@ func TestAppUsesAccountHomeAndWorkspace(t *testing.T) {
 	want := []string{"-c", `cli_auth_credentials_store="file"`, "app", "/private/project"}
 	if !reflect.DeepEqual(args, want) {
 		t.Fatalf("args = %#v, want %#v", args, want)
+	}
+}
+
+func TestAppPrefersInstalledChatGPTAppWithoutInvokingCodexApp(t *testing.T) {
+	codexLauncher, codexOutput := stubLauncher(t)
+	openBinary, openOutput := stubOpen(t)
+	chatGPTApp := filepath.Join(t.TempDir(), "ChatGPT.app")
+	if err := os.Mkdir(chatGPTApp, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	codexLauncher.OpenBinary = openBinary
+	codexLauncher.AppPaths = []string{chatGPTApp}
+
+	if err := codexLauncher.App(context.Background(), "/private/home", "/private/project"); err != nil {
+		t.Fatalf("App() error = %v", err)
+	}
+
+	if _, err := os.Stat(codexOutput); !os.IsNotExist(err) {
+		t.Fatalf("codex binary was invoked, want direct ChatGPT open")
+	}
+	_, args := readInvocation(t, openOutput)
+	wantPrefix := []string{"--env", "CODEX_HOME=/private/home", "-a", chatGPTApp}
+	if len(args) != len(wantPrefix)+1 || !reflect.DeepEqual(args[:len(wantPrefix)], wantPrefix) {
+		t.Fatalf("open args = %#v, want prefix %#v", args, wantPrefix)
+	}
+	deepLink, err := url.Parse(args[len(args)-1])
+	if err != nil {
+		t.Fatalf("deep link parse error = %v", err)
+	}
+	if deepLink.Scheme != "codex" || deepLink.Host != "threads" || deepLink.Path != "/new" || deepLink.Query().Get("path") != "/private/project" {
+		t.Fatalf("deep link = %q, want codex new-thread link for workspace", args[len(args)-1])
 	}
 }
 
@@ -160,6 +193,21 @@ fi
 	}
 	t.Setenv("CAPTURE", output)
 	return Launcher{Binary: script}, output
+}
+
+func stubOpen(t *testing.T) (string, string) {
+	t.Helper()
+	output := filepath.Join(t.TempDir(), "open-invocation.txt")
+	script := filepath.Join(t.TempDir(), "open-stub")
+	content := `#!/bin/sh
+printf '%s\n' "$CODEX_HOME" > "$OPEN_CAPTURE"
+printf '%s\n' "$@" >> "$OPEN_CAPTURE"
+`
+	if err := os.WriteFile(script, []byte(content), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OPEN_CAPTURE", output)
+	return script, output
 }
 
 func readInvocation(t *testing.T, path string) (string, []string) {

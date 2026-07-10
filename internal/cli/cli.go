@@ -25,20 +25,21 @@ import (
 )
 
 type options struct {
-	root   string
-	binary string
-	stdin  io.Reader
-	stdout io.Writer
-	stderr io.Writer
-	app    desktopapp.Controller
+	root            string
+	binary          string
+	stdin           io.Reader
+	stdout          io.Writer
+	stderr          io.Writer
+	app             desktopapp.Controller
+	desktopAppPaths []string
 }
 
 func New(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
-	return newCommand(stdin, stdout, stderr, desktopapp.NewController())
+	return newCommand(stdin, stdout, stderr, desktopapp.NewController(), nil)
 }
 
-func newCommand(stdin io.Reader, stdout, stderr io.Writer, appController desktopapp.Controller) *cobra.Command {
-	opts := &options{root: defaultRoot(), stdin: stdin, stdout: stdout, stderr: stderr, app: appController}
+func newCommand(stdin io.Reader, stdout, stderr io.Writer, appController desktopapp.Controller, desktopAppPaths []string) *cobra.Command {
+	opts := &options{root: defaultRoot(), stdin: stdin, stdout: stdout, stderr: stderr, app: appController, desktopAppPaths: desktopAppPaths}
 	root := &cobra.Command{
 		Use:           "codex-switch",
 		Short:         "Run isolated Codex account homes",
@@ -595,7 +596,7 @@ func importCommand(opts *options) *cobra.Command {
 }
 
 func (o *options) launcher() codex.Launcher {
-	return codex.Launcher{Binary: o.binary, Stdin: o.stdin, Stdout: o.stdout, Stderr: o.stderr}
+	return codex.Launcher{Binary: o.binary, AppPaths: o.desktopAppPaths, Stdin: o.stdin, Stdout: o.stdout, Stderr: o.stderr}
 }
 
 func (o *options) checker() diagnostic.Checker {

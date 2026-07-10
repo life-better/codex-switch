@@ -2,12 +2,14 @@ package app
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 )
 
-func TestRunningUsesCodexBundleIdentifier(t *testing.T) {
+func TestRunningUsesChatGPTApplicationName(t *testing.T) {
 	var script string
 	controller := &macController{
 		platform: "darwin",
@@ -27,25 +29,45 @@ func TestRunningUsesCodexBundleIdentifier(t *testing.T) {
 	if !running {
 		t.Fatal("Running() = false, want true")
 	}
-	if !strings.Contains(script, "com.openai.codex") {
-		t.Fatalf("running script = %q, want bundle identifier", script)
+	if !strings.Contains(script, `application "ChatGPT" is running`) {
+		t.Fatalf("running script = %q, want ChatGPT application name", script)
+	}
+	if strings.Contains(script, `application id "com.openai.codex"`) {
+		t.Fatalf("running script = %q, should not depend on old bundle-id lookup", script)
+	}
+}
+
+func TestExecuteReturnsOnlyStdoutOnSuccess(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "noisy-success")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nprintf 'warning\\n' >&2\nprintf 'false\\n'\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := execute(context.Background(), script)
+	if err != nil {
+		t.Fatalf("execute() error = %v", err)
+	}
+	if output != "false\n" {
+		t.Fatalf("execute() output = %q, want stdout only", output)
 	}
 }
 
 func TestQuitAndWaitStopsWhenCodexAppExits(t *testing.T) {
 	var scripts []string
-	states := []string{"true\n", "false\n"}
+	chatGPTRunning := true
 	controller := &macController{
 		platform: "darwin",
 		run: func(_ context.Context, _ string, args ...string) (string, error) {
 			script := strings.Join(args, " ")
 			scripts = append(scripts, script)
 			if strings.Contains(script, "quit") {
+				chatGPTRunning = false
 				return "", nil
 			}
-			state := states[0]
-			states = states[1:]
-			return state, nil
+			if strings.Contains(script, `application "ChatGPT"`) && chatGPTRunning {
+				return "true\n", nil
+			}
+			return "false\n", nil
 		},
 		now:      func() time.Time { return time.Unix(0, 0) },
 		sleep:    func(time.Duration) {},
@@ -57,7 +79,8 @@ func TestQuitAndWaitStopsWhenCodexAppExits(t *testing.T) {
 		t.Fatalf("QuitAndWait() error = %v", err)
 	}
 	joined := strings.Join(scripts, "\n")
-	if !strings.Contains(joined, `application id "com.openai.codex"`) ||
+	if !strings.Contains(joined, `application "ChatGPT"`) ||
+		!strings.Contains(joined, `tell application "ChatGPT" to quit`) ||
 		strings.Contains(strings.ToLower(joined), "kill") {
 		t.Fatalf("scripts = %q, want graceful quit only", joined)
 	}

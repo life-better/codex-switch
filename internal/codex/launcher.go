@@ -5,18 +5,23 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 )
 
 const credentialConfig = `cli_auth_credentials_store="file"`
 
 type Launcher struct {
-	Binary string
-	Stdin  io.Reader
-	Stdout io.Writer
-	Stderr io.Writer
+	Binary     string
+	OpenBinary string
+	AppPaths   []string
+	Stdin      io.Reader
+	Stdout     io.Writer
+	Stderr     io.Writer
 }
 
 func (l Launcher) Login(ctx context.Context, home string, args []string) error {
@@ -36,6 +41,11 @@ func (l Launcher) Run(ctx context.Context, home string, args []string) error {
 }
 
 func (l Launcher) App(ctx context.Context, home, workspace string) error {
+	if runtime.GOOS == "darwin" {
+		if appPath, ok := l.installedDesktopApp(); ok {
+			return l.openDesktopApp(ctx, appPath, home, workspace)
+		}
+	}
 	return l.execute(ctx, home, []string{"-c", credentialConfig, "app", workspace})
 }
 
@@ -69,6 +79,55 @@ func (l Launcher) execute(ctx context.Context, home string, args []string) error
 		return fmt.Errorf("run codex: %w", err)
 	}
 	return nil
+}
+
+func (l Launcher) openDesktopApp(ctx context.Context, appPath, home, workspace string) error {
+	openBinary := l.OpenBinary
+	if openBinary == "" {
+		openBinary = "open"
+	}
+	deepLink := codexNewThreadURL(workspace)
+	cmd := exec.CommandContext(ctx, openBinary, "--env", "CODEX_HOME="+home, "-a", appPath, deepLink)
+	cmd.Env = withHome(os.Environ(), home)
+	cmd.Stdin = l.Stdin
+	cmd.Stdout = l.Stdout
+	cmd.Stderr = l.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("open ChatGPT desktop app: %w", err)
+	}
+	return nil
+}
+
+func (l Launcher) installedDesktopApp() (string, bool) {
+	for _, path := range l.desktopAppPaths() {
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			return path, true
+		}
+	}
+	return "", false
+}
+
+func (l Launcher) desktopAppPaths() []string {
+	if len(l.AppPaths) > 0 {
+		return l.AppPaths
+	}
+	paths := []string{
+		"/Applications/ChatGPT.app",
+		"/Applications/Codex.app",
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		paths = append(paths,
+			filepath.Join(home, "Applications", "ChatGPT.app"),
+			filepath.Join(home, "Applications", "Codex.app"),
+		)
+	}
+	return paths
+}
+
+func codexNewThreadURL(workspace string) string {
+	values := url.Values{}
+	values.Set("path", workspace)
+	return "codex://threads/new?" + values.Encode()
 }
 
 func (l Launcher) capture(ctx context.Context, home string, args []string) (string, error) {

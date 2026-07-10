@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os/exec"
@@ -9,7 +10,7 @@ import (
 	"time"
 )
 
-const bundleID = "com.openai.codex"
+var desktopAppNames = []string{"ChatGPT", "Codex"}
 
 type Controller interface {
 	Running(context.Context) (bool, error)
@@ -42,27 +43,28 @@ func (c *macController) Running(ctx context.Context) (bool, error) {
 	if err := c.requireMacOS(); err != nil {
 		return false, err
 	}
-	output, err := c.runner()(ctx, "osascript", "-e",
-		`application id "`+bundleID+`" is running`)
+	running, _, err := c.runningAppNames(ctx)
 	if err != nil {
-		return false, fmt.Errorf("detect Codex App: %w", err)
+		return false, err
 	}
-	switch strings.TrimSpace(output) {
-	case "true":
-		return true, nil
-	case "false":
-		return false, nil
-	default:
-		return false, fmt.Errorf("detect Codex App: unexpected osascript output %q", strings.TrimSpace(output))
-	}
+	return running, nil
 }
 
 func (c *macController) QuitAndWait(ctx context.Context) error {
 	if err := c.requireMacOS(); err != nil {
 		return err
 	}
-	if _, err := c.runner()(ctx, "osascript", "-e", `tell application id "`+bundleID+`" to quit`); err != nil {
-		return fmt.Errorf("quit Codex App: %w", err)
+	running, names, err := c.runningAppNames(ctx)
+	if err != nil {
+		return err
+	}
+	if !running {
+		return nil
+	}
+	for _, name := range names {
+		if _, err := c.runner()(ctx, "osascript", "-e", `tell application "`+name+`" to quit`); err != nil {
+			return fmt.Errorf("quit ChatGPT desktop app: %w", err)
+		}
 	}
 
 	deadline := c.clock()().Add(c.waitTimeout())
@@ -75,7 +77,7 @@ func (c *macController) QuitAndWait(ctx context.Context) error {
 			return nil
 		}
 		if !c.clock()().Before(deadline) {
-			return fmt.Errorf("Codex App did not quit within %s", c.waitTimeout())
+			return fmt.Errorf("ChatGPT desktop app did not quit within %s", c.waitTimeout())
 		}
 		if err := ctx.Err(); err != nil {
 			return err
@@ -84,9 +86,43 @@ func (c *macController) QuitAndWait(ctx context.Context) error {
 	}
 }
 
+func (c *macController) runningAppNames(ctx context.Context) (bool, []string, error) {
+	var failures []string
+	for _, name := range desktopAppNames {
+		output, err := c.runner()(ctx, "osascript", "-e", `application "`+name+`" is running`)
+		if err != nil {
+			failures = append(failures, err.Error())
+			continue
+		}
+		state, err := parseRunningOutput(output)
+		if err != nil {
+			failures = append(failures, err.Error())
+			continue
+		}
+		if state {
+			return true, []string{name}, nil
+		}
+	}
+	if len(failures) == len(desktopAppNames) {
+		return false, nil, fmt.Errorf("detect ChatGPT desktop app: %s", strings.Join(failures, "; "))
+	}
+	return false, nil, nil
+}
+
+func parseRunningOutput(output string) (bool, error) {
+	switch strings.TrimSpace(output) {
+	case "true":
+		return true, nil
+	case "false":
+		return false, nil
+	default:
+		return false, fmt.Errorf("unexpected osascript output %q", strings.TrimSpace(output))
+	}
+}
+
 func (c *macController) requireMacOS() error {
 	if c.platform != "darwin" {
-		return fmt.Errorf("Codex App account switching is supported on macOS only")
+		return fmt.Errorf("ChatGPT desktop app account switching is supported on macOS only")
 	}
 	return nil
 }
@@ -127,6 +163,14 @@ func (c *macController) pollInterval() time.Duration {
 }
 
 func execute(ctx context.Context, name string, args ...string) (string, error) {
-	output, err := exec.CommandContext(ctx, name, args...).CombinedOutput()
-	return string(output), err
+	cmd := exec.CommandContext(ctx, name, args...)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if err != nil {
+		return stdout.String() + stderr.String(), err
+	}
+	return stdout.String(), nil
 }
