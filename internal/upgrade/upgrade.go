@@ -20,7 +20,7 @@ import (
 	"github.com/sclihuiming/codex-switch/internal/install"
 )
 
-const defaultAPIURL = "https://api.github.com/repos/sclihuiming/codex-switch/releases/latest"
+const defaultAPIURL = "https://api.github.com/repos/life-better/codex-switch/releases/latest"
 
 type Options struct {
 	APIURL    string
