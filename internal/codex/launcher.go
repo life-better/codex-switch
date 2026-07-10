@@ -19,6 +19,7 @@ type Launcher struct {
 	Binary     string
 	OpenBinary string
 	AppPaths   []string
+	Platform   string
 	Stdin      io.Reader
 	Stdout     io.Writer
 	Stderr     io.Writer
@@ -41,7 +42,7 @@ func (l Launcher) Run(ctx context.Context, home string, args []string) error {
 }
 
 func (l Launcher) App(ctx context.Context, home, workspace string) error {
-	if runtime.GOOS == "darwin" {
+	if l.platform() == "darwin" {
 		if appPath, ok := l.installedDesktopApp(); ok {
 			return l.openDesktopApp(ctx, appPath, home, workspace)
 		}
@@ -128,6 +129,13 @@ func codexNewThreadURL(workspace string) string {
 	values := url.Values{}
 	values.Set("path", workspace)
 	return "codex://threads/new?" + values.Encode()
+}
+
+func (l Launcher) platform() string {
+	if l.Platform != "" {
+		return l.Platform
+	}
+	return runtime.GOOS
 }
 
 func (l Launcher) capture(ctx context.Context, home string, args []string) (string, error) {

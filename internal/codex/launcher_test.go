@@ -69,6 +69,7 @@ func TestAppPrefersInstalledChatGPTAppWithoutInvokingCodexApp(t *testing.T) {
 	}
 	codexLauncher.OpenBinary = openBinary
 	codexLauncher.AppPaths = []string{chatGPTApp}
+	codexLauncher.Platform = "darwin"
 
 	if err := codexLauncher.App(context.Background(), "/private/home", "/private/project"); err != nil {
 		t.Fatalf("App() error = %v", err)
